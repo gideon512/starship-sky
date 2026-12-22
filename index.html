@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#050914">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Starship Flight 16 · Sky Guide</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #050914;
+    --panel: rgba(9, 16, 34, 0.88);
+    --panel-solid: #0a1226;
+    --border: rgba(110, 185, 255, 0.22);
+    --text: #eaf2ff;
+    --muted: #8ea6cc;
+    --accent: #4cc3ff;
+    --gold: #ffc84a;
+    --green: #3ee68a;
+    --warn: #ff9f43;
+    --danger: #ff5c77;
+    --shadow-track: #8b7bff;
+  }
+  body.night-red {
+    --bg: #090102;
+    --panel: rgba(24, 4, 6, 0.90);
+    --panel-solid: #180406;
+    --border: rgba(255, 70, 70, 0.30);
+    --text: #ffb8b8;
+    --muted: #b05555;
+    --accent: #ff4d4d;
+    --gold: #ff7a45;
+    --green: #ff6655;
+    --warn: #ff6b4a;
+    --danger: #ff3333;
+    --shadow-track: #993333;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    touch-action: none;
+  }
+  #skyCanvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+  #skyCanvas:active { cursor: grabbing; }
+  .top-hud {
+    position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0;
+    padding: 10px 12px 6px; display: flex; flex-direction: column; gap: 6px;
+    pointer-events: none; z-index: 10;
+  }
+  .top-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .brand-pill, .hud-btn {
+    pointer-events: auto; background: var(--panel);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border: 1px solid var(--border); border-radius: 14px; color: var(--text);
+  }
+  .brand-pill { padding: 7px 11px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .brand-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--gold); box-shadow: 0 0 10px var(--gold); }
+  .brand-title { font-size: 13px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; }
+  .brand-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hud-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .hud-btn { padding: 8px 10px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+  .hud-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(76,195,255,0.16); }
+  .hud-btn.gold { border-color: rgba(255,200,74,0.55); color: var(--gold); background: rgba(255,200,74,0.12); }
+  .telemetry-bar {
+    pointer-events: auto; background: var(--panel);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border: 1px solid var(--border); border-radius: 12px; padding: 6px 10px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; font-size: 11.5px;
+  }
+  .tel-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .tel-item { display: flex; align-items: baseline; gap: 4px; }
+  .tel-k { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .tel-v { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+  .badge.sunlit { background: rgba(255,200,74,0.2); color: var(--gold); border: 1px solid rgba(255,200,74,0.5); }
+  .badge.shadow { background: rgba(139,123,255,0.2); color: #b8adff; border: 1px solid rgba(139,123,255,0.45); }
+  .badge.below { background: rgba(142,166,204,0.14); color: var(--muted); border: 1px solid rgba(142,166,204,0.3); }
+  .badge.day { background: rgba(76,195,255,0.16); color: var(--accent); border: 1px solid rgba(76,195,255,0.4); }
+  .badge.preview { background: rgba(255,159,67,0.2); color: var(--warn); border: 1px solid rgba(255,159,67,0.55); }
+  .preview-bar {
+    pointer-events: auto; background: var(--panel); backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,200,74,0.45); border-radius: 12px; padding: 7px 10px;
+    display: none; flex-direction: column; gap: 5px;
+  }
+  .preview-bar.show { display: flex; }
+  .preview-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; }
+  .preview-bar input[type=range] { width: 100%; accent-color: var(--gold); }
+  .bottom-hud {
+    position: fixed; bottom: env(safe-area-inset-bottom, 0px); left: 0; right: 0;
+    padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 8px;
+    pointer-events: none; z-index: 10;
+  }
+  .next-banner {
+    pointer-events: auto; background: var(--panel);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border: 1px solid var(--border); border-radius: 14px; padding: 9px 12px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px;
+  }
+  .next-banner strong { color: var(--gold); }
+  .next-banner .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .nav-row { pointer-events: auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .nav-btn {
+    background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border: 1px solid var(--border); border-radius: 13px; color: var(--text);
+    padding: 10px 6px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: center;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+  }
+  .nav-btn.primary { border-color: rgba(76,195,255,0.6); color: var(--accent); background: rgba(76,195,255,0.14); }
+  .nav-btn.sensor-on { border-color: rgba(62,230,138,0.65); color: var(--green); background: rgba(62,230,138,0.14); }
+  .nav-btn span.ico { font-size: 15px; line-height: 1; }
+  .sheet-backdrop {
+    position: fixed; inset: 0; background: rgba(2, 5, 14, 0.72);
+    z-index: 30; display: none; align-items: flex-end; justify-content: center;
+  }
+  .sheet-backdrop.open { display: flex; }
+  .sheet {
+    width: 100%; max-width: 580px; max-height: 86vh;
+    background: var(--panel-solid); border: 1px solid var(--border); border-bottom: none;
+    border-radius: 20px 20px 0 0; display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 -10px 40px rgba(0,0,0,0.6);
+  }
+  .sheet-head { padding: 14px 16px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .sheet-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+  .close-btn { background: rgba(255,255,255,0.08); border: 1px solid var(--border); color: var(--text); border-radius: 10px; padding: 5px 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .sheet-body { padding: 14px 16px 26px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; display: flex; flex-direction: column; gap: 12px; }
+  .pass-card { background: rgba(255,255,255,0.035); border: 1px solid var(--border); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .pass-card.visible-pass { border-color: rgba(255,200,74,0.65); background: rgba(255,200,74,0.07); }
+  .pass-card.selected { box-shadow: 0 0 0 2px var(--accent); }
+  .pass-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pass-time { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pass-meta { font-size: 12px; color: var(--muted); line-height: 1.45; }
+  .pass-meta strong { color: var(--text); }
+  .pass-actions { display: flex; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+  .btn { background: rgba(76,195,255,0.14); border: 1px solid rgba(76,195,255,0.45); color: var(--accent); border-radius: 10px; padding: 7px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .btn.gold { background: rgba(255,200,74,0.16); border-color: rgba(255,200,74,0.55); color: var(--gold); }
+  .btn.muted { background: rgba(255,255,255,0.05); border-color: var(--border); color: var(--text); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .info-box { background: rgba(255,255,255,0.035); border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+  .info-box strong { color: var(--text); }
+  .info-box.warn { border-color: rgba(255,159,67,0.45); background: rgba(255,159,67,0.08); }
+  textarea.tle-input { width: 100%; min-height: 86px; padding: 9px; background: rgba(0,0,0,0.4); color: var(--text); border: 1px solid var(--border); border-radius: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; resize: vertical; }
+  .row-split { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .qr-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px; background: #ffffff; border-radius: 16px; align-self: center; }
+  .qr-wrap canvas { display: block; width: 210px; height: 210px; image-rendering: pixelated; }
+  .toast { position: fixed; left: 50%; bottom: 132px; transform: translateX(-50%); background: rgba(10,18,38,0.95); border: 1px solid var(--accent); color: var(--text); padding: 8px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600; z-index: 50; display: none; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
+  .toast.show { display: block; }
+  .cal-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .cal-row input[type=range] { flex: 1; accent-color: var(--accent); }
+</style>
+</head>
+<body>
+
+<canvas id="skyCanvas"></canvas>
+
+<div class="top-hud">
+  <div class="top-row">
+    <div class="brand-pill">
+      <div class="brand-dot" id="statusDot"></div>
+      <div style="min-width:0">
+        <div class="brand-title">Starship Flight 16 · Ship 43</div>
+        <div class="brand-sub" id="locLabel">Okacuito River Camp, Namibia (-18.04°, 20.84°)</div>
+      </div>
+    </div>
+    <div class="hud-actions">
+      <button class="hud-btn" id="btnRedMode" title="Red night-vision mode">🔴</button>
+      <button class="hud-btn gold" id="btnShare" title="Share / QR Code">Share</button>
+    </div>
+  </div>
+
+  <div class="telemetry-bar">
+    <div class="tel-group">
+      <div class="tel-item"><span class="tel-k">Az</span><span class="tel-v" id="telAz">--°</span></div>
+      <div class="tel-item"><span class="tel-k">El</span><span class="tel-v" id="telEl">--°</span></div>
+      <div class="tel-item"><span class="tel-k">Dist</span><span class="tel-v" id="telRange">-- km</span></div>
+      <div class="tel-item"><span class="tel-k">Alt</span><span class="tel-v" id="telAlt">-- km</span></div>
+    </div>
+    <div class="tel-group">
+      <span class="badge below" id="telBadge">Computing…</span>
+      <span class="tel-v" id="clockCAT" style="font-size:11.5px;color:var(--accent)">--:--:-- CAT</span>
+    </div>
+  </div>
+
+  <div class="preview-bar" id="previewBar">
+    <div class="preview-top">
+      <div><span class="badge preview">Preview Mode</span> <strong id="previewTimeLabel">--:-- CAT</strong></div>
+      <div style="display:flex;gap:6px">
+        <button class="btn gold" id="btnPlayPreview" style="padding:3px 9px;font-size:11px">▶ Play</button>
+        <button class="btn muted" id="btnExitPreview" style="padding:3px 9px;font-size:11px">Live Now</button>
+      </div>
+    </div>
+    <input type="range" id="previewSlider" min="0" max="1000" value="0">
+  </div>
+</div>
+
+<div class="bottom-hud">
+  <div class="next-banner" id="nextBanner">
+    <div style="min-width:0">
+      <div id="nextHeadline">Calculating passes for Okacuito River Camp…</div>
+      <div class="sub" id="nextSub">Namibia time (CAT, UTC+2)</div>
+    </div>
+    <button class="btn gold" id="btnQuickPreview" style="flex-shrink:0">Preview Pass</button>
+  </div>
+
+  <div class="nav-row">
+    <button class="nav-btn primary" id="btnSensor"><span class="ico">🧭</span><span id="sensorBtnLabel">Aim Phone</span></button>
+    <button class="nav-btn" id="btnCenterTarget"><span class="ico">🎯</span><span>Find Ship</span></button>
+    <button class="nav-btn" id="btnPasses"><span class="ico">🌠</span><span>Passes</span></button>
+    <button class="nav-btn" id="btnData"><span class="ico">🛰️</span><span>Orbit / GPS</span></button>
+  </div>
+</div>
+
+<div class="sheet-backdrop" id="sheetPasses">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2>Upcoming Passes · Okacuito (CAT)</h2>
+      <button class="close-btn" data-close="sheetPasses">Done</button>
+    </div>
+    <div class="sheet-body">
+      <div class="info-box warn">
+        <strong>Starship Flight 16 Mission Window:</strong> Ship 43 launched 21 Dec 2026 at 21:14 UTC (23:14 CAT) and deployed 24 Starlink V3 satellites (Group 31-3). Planned deorbit burn is <strong>~20:49 CAT (18:49 UTC) on Tue 22 Dec</strong> for a Starbase tower catch around <strong>21:46 CAT (19:46 UTC)</strong>.
+      </div>
+      <div id="passList"></div>
+    </div>
+  </div>
+</div>
+
+<div class="sheet-backdrop" id="sheetData">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2>Orbital Data, GPS &amp; Compass</h2>
+      <button class="close-btn" data-close="sheetData">Done</button>
+    </div>
+    <div class="sheet-body">
+      <div class="info-box">
+        <strong>Observer Location:</strong> <span id="obsSummary">Okacuito River Camp, Namibia (-18.0366°, 20.8426°, 1051 m)</span>
+        <div class="row-split" style="margin-top:8px">
+          <button class="btn" id="btnUseGps">📍 Use My Phone GPS</button>
+          <button class="btn muted" id="btnResetCamp">Reset to Okacuito Camp</button>
+        </div>
+      </div>
+
+      <div class="info-box">
+        <strong>Compass Calibration Offset:</strong> <span id="calVal">0°</span>
+        <div style="font-size:11px;margin:3px 0 6px">If stars or compass directions look slightly shifted on your phone (magnetic declination in northern Namibia is ~9° W), adjust here:</div>
+        <div class="cal-row">
+          <span style="font-size:11px">-30°</span>
+          <input type="range" id="calSlider" min="-30" max="30" step="1" value="0">
+          <span style="font-size:11px">+30°</span>
+          <button class="btn muted" id="btnCalReset" style="padding:4px 8px;font-size:11px">0°</button>
+        </div>
+      </div>
+
+      <div class="info-box warn" id="tleMetaBox">
+        <strong>Active Orbital Elements (Real Published Data):</strong><br>
+        <div id="tleMetaText" style="margin-top:4px"></div>
+        <div class="row-split" style="margin-top:9px">
+          <button class="btn gold" id="btnFetchCelesTrak">↻ Refresh from CelesTrak</button>
+          <button class="btn muted" id="btnResetTle">Restore Bundled TLE</button>
+        </div>
+      </div>
+
+      <div class="info-box">
+        <strong>Paste Updated TLE (2 or 3 lines):</strong>
+        <div style="font-size:11px;margin:3px 0 6px">Paste a fresh Ship 43 / 2026-292 TLE from CelesTrak, Heavens-Above, or Space-Track to update predictions immediately.</div>
+        <textarea class="tle-input" id="tleTextarea" spellcheck="false"></textarea>
+        <div class="row-split" style="margin-top:8px">
+          <button class="btn" id="btnApplyTle">Apply Pasted TLE</button>
+          <span id="tleError" style="color:var(--danger);font-size:11.5px"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sheet-backdrop" id="sheetShare">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2>Share Starship Sky Guide</h2>
+      <button class="close-btn" data-close="sheetShare">Done</button>
+    </div>
+    <div class="sheet-body" style="align-items:center;text-align:center">
+      <div style="font-size:13px;color:var(--muted)">Have others at Okacuito River Camp scan this QR code with their phone camera to open the live sky tracker:</div>
+      <div class="qr-wrap" id="qrContainer"></div>
+      <div style="font-size:12px;color:var(--accent);word-break:break-all;font-weight:600" id="shareUrlText"></div>
+      <div class="row-split" style="justify-content:center">
+        <button class="btn gold" id="btnNativeShare">📤 Share Link</button>
+        <button class="btn" id="btnCopyUrl">📋 Copy Link</button>
+      </div>
+      <div class="info-box" style="text-align:left;width:100%">
+        <strong>Quick tips for observers at camp:</strong><br>
+        1. Tap <strong>Aim Phone</strong> and allow motion/compass access (iPhone prompts for permission).<br>
+        2. Tap <strong>Preview Pass</strong> during the day to practice where Starship rises in the <strong>WNW</strong>.<br>
+        3. Tap <strong>🔴</strong> at night for red night-vision mode so your eyes stay dark-adapted.<br>
+        4. Works offline once opened (you can also "Add to Home Screen").
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="vendor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
